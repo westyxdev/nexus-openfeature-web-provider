@@ -1,0 +1,256 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-verify:
+    name: Lint, Typecheck, Vendored & Package Checks
+    runs-on: [self-hosted, build]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run verify:core, verify:bridge, eslint, typecheck, build, publint, attw, and peer floor
+        run: |
+          docker run --rm \
+            -v "$PWD:/src:ro" \
+            -v nexus-npm-cache:/root/.npm \
+            -e npm_config_cache=/root/.npm \
+            docker.io/library/node:26.13.1-alpine \
+            sh -ec '
+              cp -a /src /tmp/work
+              cd /tmp/work
+              npm ci
+              echo "==> verify:core"
+              npm run verify:core
+              echo "==> verify:bridge"
+              npm run verify:bridge
+              echo "==> eslint & typecheck"
+              npm run lint
+              npm run typecheck
+              echo "==> build, publint, attw"
+              npm run build
+              npx publint --strict
+              npx attw --pack .
+              echo "==> peer floor (1.10.0 / 1.12.0)"
+              npm install --no-save @openfeature/web-sdk@1.10.0 @openfeature/core@1.12.0
+              npm run typecheck
+              npm test
+            '
+
+  security-trivy:
+    name: Trivy
+    runs-on: [self-hosted, build]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run Trivy filesystem scan
+        run: |
+          docker run --rm \
+            -v "$PWD:/src:ro" \
+            -v nexus-trivy-cache:/root/.cache \
+            docker.io/aquasec/trivy:0.76.2 \
+            fs --no-progress --include-dev-deps --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 /src
+
+  test-node:
+    name: Tests (Node ${{ matrix.node_version }})
+    runs-on: [self-hosted, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        node_version: ["20.20.2", "22.23.5", "24.22.3", "26.13.1"]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and test on Node ${{ matrix.node_version }}
+        run: |
+          docker run --rm \
+            -v "$PWD:/src:ro" \
+            -v nexus-npm-cache:/root/.npm \
+            -e npm_config_cache=/root/.npm \
+            "docker.io/library/node:${{ matrix.node_version }}-alpine" \
+            sh -ec '
+              cp -a /src /tmp/work
+              cd /tmp/work
+              npm ci
+              npm run build
+              npm test
+            '
+
+  coverage:
+    name: Coverage
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, build]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run coverage
+        run: |
+          mkdir -p "$PWD/_coverage"
+          docker run --rm \
+            -v "$PWD:/src:ro" \
+            -v "$PWD/_coverage:/out" \
+            -v nexus-npm-cache:/root/.npm \
+            -e npm_config_cache=/root/.npm \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            docker.io/library/node:26.13.1-alpine \
+            sh -ec '
+              cp -a /src /tmp/work
+              cd /tmp/work
+              npm ci
+              npm run coverage
+              cp -a coverage/. /out/
+              chown -R "${HOST_UID}:${HOST_GID}" /out
+            '
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-reports
+          path: _coverage/
+          retention-days: 7
+
+  sonarqube:
+    name: SonarQube
+    if: github.ref == 'refs/heads/main'
+    needs: [coverage]
+    runs-on: [self-hosted, build]
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage-reports
+          path: coverage/
+      - name: Run SonarQube scanner
+        env:
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -v "$PWD:/usr/src" \
+            -e HOME=/tmp \
+            -e SONAR_USER_HOME=/tmp/.sonar \
+            -e SONAR_HOST_URL="$SONAR_HOST_URL" \
+            -e SONAR_TOKEN="$SONAR_TOKEN" \
+            docker.io/sonarsource/sonar-scanner-cli:12.1.0.3233_8.0.1 \
+            -Dsonar.working.directory=/tmp/sonar-work \
+            -Dsonar.host.url="$SONAR_HOST_URL" \
+            -Dsonar.token="$SONAR_TOKEN"
+
+  publish-npm:
+    name: Publish @westyx-nexus/openfeature-web-provider to npm
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs:
+      - lint-and-verify
+      - security-trivy
+      - test-node
+    runs-on: [self-hosted, build]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Verify tag is reachable from origin/main
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "ERROR: Tag $GITHUB_REF_NAME is not on origin/main. Refusing to publish."
+            exit 1
+          fi
+      - name: Build and publish to npmjs.com
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          docker run --rm \
+            -v "$PWD:/src:ro" \
+            -v nexus-npm-cache:/root/.npm \
+            -e npm_config_cache=/root/.npm \
+            -e VERSION="$VERSION" \
+            -e NPM_TOKEN="$NPM_TOKEN" \
+            docker.io/library/node:26.13.1-alpine \
+            sh -ec '
+              cp -a /src /tmp/work
+              cd /tmp/work
+              umask 077
+              NPMRC="$(mktemp)"
+              trap '\''rm -f "$NPMRC"'\'' EXIT
+              printf "//registry.npmjs.org/:_authToken=%s\n" "$NPM_TOKEN" > "$NPMRC"
+
+              npm ci
+              npm version "${VERSION}" --no-git-tag-version --allow-same-version
+              npm run build
+              npx publint --strict
+              npx attw --pack .
+
+              if npm view "@westyx-nexus/openfeature-web-provider@${VERSION}" version --userconfig "$NPMRC" >/dev/null 2>&1; then
+                echo "@westyx-nexus/openfeature-web-provider@${VERSION} is already published"
+              else
+                echo "==> Publishing @westyx-nexus/openfeature-web-provider@${VERSION}"
+                npm publish --access public --userconfig "$NPMRC"
+              fi
+            '
+
+  github-release:
+    name: GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [publish-npm]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create GitHub Release from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
+          NOTES=$(awk -v ver="$VER" '
+            $0 ~ "^## \\[?v?" ver "(\\]| |$)" { found=1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md)
+          if [ -z "$NOTES" ]; then
+            NOTES="Release ${TAG}"
+          fi
+          gh release create "$TAG" --title "$TAG" --notes "$NOTES"
+
+  notify-nexus-release:
+    name: Notify Nexus Catalog
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [publish-npm]
+    runs-on: [self-hosted, build]
+    continue-on-error: true
+    steps:
+      - name: Report release to Nexus dev and prod catalogs
+        env:
+          NEXUS_DEV_SDK_RELEASE_TOKEN: ${{ secrets.NEXUS_DEV_SDK_RELEASE_TOKEN }}
+          NEXUS_PROD_SDK_RELEASE_TOKEN: ${{ secrets.NEXUS_PROD_SDK_RELEASE_TOKEN }}
+        run: |
+          set -eu
+          VERSION="${GITHUB_REF_NAME#v}"
+          RELEASE_URL="https://www.npmjs.com/package/@westyx-nexus/openfeature-web-provider/v/${VERSION}"
+          PAYLOAD=$(printf '{"version":"%s","release_url":"%s"}' "$VERSION" "$RELEASE_URL")
+          notify() {
+            ENV_NAME="$1"
+            BASE_URL="$2"
+            TOKEN="$3"
+            if [ -z "$TOKEN" ]; then
+              echo "Skipping ${ENV_NAME}: token not configured"
+              return 0
+            fi
+            echo "Reporting openfeature-web ${VERSION} to ${ENV_NAME} (${BASE_URL})..."
+            curl -fsS --max-time 15 -X POST "${BASE_URL}/v1/internal/sdk-versions/openfeature-web" \
+              -H "Authorization: Bearer ${TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "$PAYLOAD"
+            echo ""
+          }
+          notify "dev"  "https://api.westyx.cloud" "${NEXUS_DEV_SDK_RELEASE_TOKEN:-}" || true
+          notify "prod" "https://api.westyx.dev"   "${NEXUS_PROD_SDK_RELEASE_TOKEN:-}" || true

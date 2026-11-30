@@ -1,0 +1,69 @@
+{
+  "name": "@westyx-nexus/openfeature-web-provider",
+  "version": "0.20.5",
+  "description": "Westyx Nexus provider for the OpenFeature Web SDK - per-user targeting for browser apps with no Nexus framework SDK",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify:core": "node scripts/verify-core.mjs",
+    "verify:bridge": "node scripts/verify-bridge.mjs",
+    "lint": "eslint .",
+    "coverage": "vitest run --coverage"
+  },
+  "peerDependencies": {
+    "@openfeature/web-sdk": "^1.10.0"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.2",
+    "@eslint/js": "^9.39.5",
+    "@openfeature/web-sdk": "^1.10.0",
+    "@vitest/coverage-v8": "^4.1.12",
+    "eslint": "^9.39.5",
+    "jsdom": "^29.1.1",
+    "publint": "^0.3.14",
+    "tsup": "^8.5.1",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.66.0",
+    "vitest": "^4.1.12"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/westyxdev/nexus-openfeature-web-provider.git"
+  },
+  "keywords": [
+    "openfeature",
+    "feature-flags",
+    "nexus",
+    "westyx",
+    "provider"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
