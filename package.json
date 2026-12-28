@@ -1,6 +1,6 @@
 {
   "name": "@westyx-nexus/openfeature-web-provider",
-  "version": "0.20.5",
+  "version": "0.22.0",
   "description": "Westyx Nexus provider for the OpenFeature Web SDK - per-user targeting for browser apps with no Nexus framework SDK",
   "type": "module",
   "main": "./dist/index.cjs",

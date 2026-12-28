@@ -3,6 +3,33 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.0] - 2026-12-28
+
+Shared core `@westyx-nexus/sdk-internal` `0.25.0`.
+
+### Added
+- `provider.connectionState` (`NexusConnectionState | undefined`), `provider.lastSyncError` (`Error | null`), and re-exported `NexusConnectionState` (`'online' | 'offline' | 'degraded'`).
+
+### Changed
+- Reads no longer trigger a refresh during sync retry backoff, and an oversized response pauses read-triggered refreshes for the halt interval.
+- Transport and oversized-response sync failures now notify change listeners.
+
+### Fixed
+- A failed sync after a quarantine or environment-disabled window expires keeps the provider in `Stale` until a sync actually succeeds.
+
+## [0.21.0] - 2026-12-23
+
+Synced shared core (manifest `0.23.1`, tagged `v0.24.0`).
+
+### Added
+- Keyless developer sessions accept the relative `/__westyx/api` endpoint, for `westyx dev run` against a `wxnet`-tunneled Nexus instance.
+- Optional `fetch` configuration option: a custom `fetch` implementation used for all HTTP requests.
+
+## [0.20.6] - 2026-12-10
+
+### Changed
+- Updated `cross-spawn` to `7.1.2` (CVE-2026-137199) and switched npm publishing to OIDC Trusted Publishing.
+
 ## [0.20.5] - 2026-11-30
 
 ### Changed
