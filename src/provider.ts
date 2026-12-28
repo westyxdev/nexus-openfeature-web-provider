@@ -12,7 +12,7 @@ import {
   StandardResolutionReasons,
 } from '@openfeature/web-sdk';
 import { NexusWebClient } from './client';
-import type { NexusCoreConfig, NexusStreamState, NexusSyncError } from './core/index';
+import type { NexusConnectionState, NexusCoreConfig, NexusStreamState, NexusSyncError } from './core/index';
 import {
   NexusClosedError,
   NexusConfigError,
@@ -391,6 +391,21 @@ export class NexusProvider implements Provider {
   }
 
   /**
+   * Overall sync connectivity state (`'online' | 'offline' | 'degraded'`),
+   * or `undefined` before initialisation and after close.
+   */
+  get connectionState(): NexusConnectionState | undefined {
+    return this.client?.connectionState;
+  }
+
+  /**
+   * Most recent transport, timeout, 5xx, oversized, or invalid-JSON sync error, or `null`.
+   */
+  get lastSyncError(): Error | null {
+    return this.client?.lastSyncError ?? null;
+  }
+
+  /**
    * Reads a config value, distinguishing "no client yet" from "no such key".
    *
    * `undefined` already means an absent key, so a sentinel carries the third
@@ -456,7 +471,7 @@ export class NexusProvider implements Provider {
 
   /** Emits Stale when the client starts serving a snapshot it cannot refresh, and Ready once it can. */
   private announceStatus(client: NexusWebClient): void {
-    const degraded = client.degraded;
+    const degraded = this.isStale(client);
     if (degraded === this.#staleAnnounced) return;
     this.#staleAnnounced = degraded;
     if (degraded) {
@@ -468,9 +483,15 @@ export class NexusProvider implements Provider {
     }
   }
 
+  private isStale(client: NexusWebClient): boolean {
+    return client.degraded || (this.#staleAnnounced && client.connectionState !== 'online');
+  }
+
   /** `STALE` while the client cannot refresh its snapshot, the resolution's own reason otherwise. */
   private reason(normal: string): string {
-    return this.client?.degraded === true ? StandardResolutionReasons.STALE : normal;
+    return this.client !== undefined && this.isStale(this.client)
+      ? StandardResolutionReasons.STALE
+      : normal;
   }
 
   /** Runs a targeted refresh for the context in force. */

@@ -3,6 +3,7 @@ export type { NexusWebProviderConfig } from './provider';
 export type { NexusProviderOptions } from './bridge/options';
 // The types the configuration, the provider's getters and the observer hooks refer to.
 export type {
+  NexusConnectionState,
   NexusHaltReason,
   NexusLogFields,
   NexusLogger,

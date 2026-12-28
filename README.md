@@ -14,7 +14,7 @@ start with [Getting started](https://docs.westyx.dev/sdks/openfeature-web-provid
 | `@westyx-nexus/openfeature-web-provider` | `NexusProvider`, `createOpenFeatureProvider`, built-in Nexus browser client, live updates and typed errors |
 
 Requires `@openfeature/web-sdk` `^1.10.0` as a peer dependency and Node.js 20.19+ to build.
-Latest release: **v0.20.5**.
+Latest release: **v0.22.0**.
 
 > Using Angular, React or Vue with a Westyx Nexus framework SDK? Use that SDK's own OpenFeature
 > bridge (`@westyx-nexus/openfeature-provider-angular`, `-react`, or `-vue`) so your app shares
@@ -66,7 +66,7 @@ const inBeta = client.getBooleanValue('beta.enabled', false);
 - **Degraded status.** When the snapshot cannot be refreshed (`401`, `402`, `404`, `410`, `423`,
   `429` quarantine, or `403 environment_disabled`), the provider emits `ProviderEvents.Stale` and
   continues serving the last snapshot until a sync succeeds (`ProviderEvents.Ready`).
-- **Diagnostics.** `provider.streamState` reports the real connection state (`'idle' | 'connecting' | 'connected' | 'reconnecting' | 'polling'`); `provider.syncErrors` lists any resources omitted from the last sync.
+- **Diagnostics.** `provider.streamState` reports the real connection state (`'idle' | 'connecting' | 'connected' | 'reconnecting' | 'polling'`); `provider.connectionState` reports `'online' | 'offline' | 'degraded'` (or `undefined` before initialisation and after close); `provider.lastSyncError` returns the latest transport, timeout, 5xx, oversized, or invalid-JSON sync error (or `null`); `provider.syncErrors` lists any resources omitted from the last sync.
 - **`http:` only on loopback.** Remote `baseUrl` values must use `https:`. Keyless local
   development (`new NexusProvider({})` with `westyx dev run`) works only on loopback origins.
 - **Single-use lifecycle.** After `OpenFeature.close()` (`onClose`), construct a new `NexusProvider`

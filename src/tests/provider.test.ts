@@ -1394,6 +1394,9 @@ describe('export surface', () => {
       'idle' | 'connecting' | 'connected' | 'reconnecting' | 'polling'
     >();
     expectTypeOf<NexusProvider['streamState']>().toEqualTypeOf<PublicApi.NexusStreamState>();
+    expectTypeOf<PublicApi.NexusConnectionState>().toEqualTypeOf<'online' | 'offline' | 'degraded'>();
+    expectTypeOf<NexusProvider['connectionState']>().toEqualTypeOf<PublicApi.NexusConnectionState | undefined>();
+    expectTypeOf<NexusProvider['lastSyncError']>().toEqualTypeOf<Error | null>();
     expectTypeOf<PublicApi.NexusLogger>().toHaveProperty('warn');
     expectTypeOf<PublicApi.NexusLogFields>().toBeObject();
     expectTypeOf<PublicApi.NexusStreamObserver>().toBeObject();
